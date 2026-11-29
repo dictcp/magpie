@@ -6537,6 +6537,42 @@ func sinceStart(before, d time.Duration) int64 {
 	return (before + d).Milliseconds()
 }
 
+// statelessUnsupportedResponsesField is a Responses control a stateless
+// provider cannot honor. A disabled truncation is allowed: it asks for
+// no truncation, which is what sending the full input does.
+func statelessUnsupportedResponsesField(body []byte) string {
+	var q map[string]json.RawMessage
+	if decodeJSONView(body, &q) != nil {
+		return ""
+	}
+	if raw := bytes.TrimSpace(q["conversation"]); len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		var used bool
+		switch raw[0] {
+		case '"':
+			var value string
+			used = json.Unmarshal(raw, &value) != nil || value != ""
+		case '{':
+			var value map[string]json.RawMessage
+			used = json.Unmarshal(raw, &value) != nil || len(value) > 0
+		case '[':
+			var value []json.RawMessage
+			used = json.Unmarshal(raw, &value) != nil || len(value) > 0
+		default:
+			used = true
+		}
+		if used {
+			return "conversation"
+		}
+	}
+	if raw := bytes.TrimSpace(q["truncation"]); len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		var value string
+		if raw[0] != '"' || json.Unmarshal(raw, &value) != nil || value != "disabled" {
+			return "truncation"
+		}
+	}
+	return ""
+}
+
 // attempt sends a request to one provider. call.To stays empty when the
 // provider has no endpoint to send it to.
 func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, call *Call) (int, string) {
@@ -6569,10 +6605,19 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	}
 	// a response the request named that magpie doesn't hold goes only to
 	// a provider it is relayed to as written (prev_response.go): Claude's
-	// and the ChatGPT backend's accounts drop it, as a translation does
+	// and the ChatGPT backend's accounts drop it, as a translation does,
+	// and a stateless Responses service (ResponsesStateless) would take
+	// the id and drop the conversation with it
 	noteAnswered(r, "", "")
-	if id := prevLost(r); id != "" && p.Account != nil && (p.Account.Agent == "claude" || p.Account.Agent == "codex") {
+	if id := prevLost(r); id != "" && (p.ResponsesStateless() ||
+		p.Account != nil && (p.Account.Agent == "claude" || p.Account.Agent == "codex")) {
 		return writePrevNotFound(w, id)
+	}
+	if from == provider.Responses && p.ResponsesStateless() {
+		if field := statelessUnsupportedResponsesField(body); field != "" {
+			msg := fmt.Sprintf("Unsupported parameter: '%s' is not supported with this model.", field)
+			return writeErrorSaid(w, provider.Responses, http.StatusBadRequest, msg, "unsupported_parameter", field), msg
+		}
 	}
 	// every request to the provider goes through its own proxy, if it has
 	// one (#237)

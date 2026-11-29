@@ -2164,6 +2164,14 @@ func normalize(p Provider) Provider {
 	// a preset's endpoints its vendor has moved since (Tencent Cloud's
 	// Token Plan 个人版, ysm119) are where they are now
 	p.moveEndpoints()
+	// Ollama Cloud added Responses beside its existing Chat endpoint. Old
+	// saved providers get it only while still at the preset's Chat URL;
+	// custom relays and custom Responses URLs stay as the user set them.
+	if p.Preset == "ollama-cloud" && p.Responses == "" && p.Chat == "https://ollama.com/v1" {
+		if pr := builtinPreset(p.Preset); pr != nil {
+			p.Responses = pr.Responses
+		}
+	}
 	// OpenCode Zen serves its free models (-free) signed out, to the key
 	// OpenCode itself sends then: a Zen provider saved with no key of its
 	// own asks with that one
@@ -2500,6 +2508,19 @@ func (p Provider) ResponsesFirst(model string) bool {
 		return false
 	}
 	return openAIModel(model)
+}
+
+// ResponsesStateless reports whether the provider's Responses API does not
+// depend on conversation state kept by the Responses service.
+func (p Provider) ResponsesStateless() bool {
+	if p.Responses == "" {
+		return false
+	}
+	if p.Preset == "ollama-cloud" {
+		return true
+	}
+	u, err := url.Parse(p.Responses)
+	return err == nil && strings.EqualFold(u.Hostname(), "ollama.com")
 }
 
 // ResponsesTellsCache is a provider whose Responses API says how much of

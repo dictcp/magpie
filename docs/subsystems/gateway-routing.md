@@ -3836,7 +3836,16 @@ included). `previousResponse` in
   lost to a restart) gets OpenAI's 400 `previous_response_not_found`
   (`writePrevNotFound`) on a route that translates, before anything is
   sent. A Responses relay is sent the request as it came, and its own
-  answer reaches the client.
+  answer reaches the client. Ollama Cloud is a native Responses route
+  whose service is stateless: magpie always sends it the kept
+  conversation whole, and an unknown id is refused locally even when the
+  new input is empty or unreadable (`ResponsesStateless`). A nonempty
+  `conversation` or `truncation` other than `disabled` is a local 400
+  `unsupported_parameter`, rather than a control Ollama would silently
+  ignore. Its documented lack of native web search and custom/freeform
+  replay is unchanged; custom tools use the same function-call fallback
+  as other Responses services that refuse them. Chat remains the preset's
+  preferred API.
 - Where the provider keeps responses itself (`prevKeeps`: an API key, no
   plugin, on api.openai.com, Azure, or Ark's `/api/v3` pay-as-you-go
   Responses) and it answered the previous turn on the same key

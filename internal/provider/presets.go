@@ -595,7 +595,7 @@ var presets = []PresetDef{
 	// a key. Its decision models (Clef), served at /v1/systemone, are the
 	// ones its /api/tags gives the "decision" capability (ollama_decide.go)
 	{ID: "ollama-cloud", Name: "Ollama Cloud", Icon: "ollama", Kind: KindVendor, Catalog: "ollama-cloud", Hosts: true,
-		Chat: "https://ollama.com/v1", Anthropic: "https://ollama.com",
+		Chat: "https://ollama.com/v1", Responses: "https://ollama.com/v1", Anthropic: "https://ollama.com",
 		Decide:  "https://ollama.com/v1",
 		Note:    "cloud models, with an API key",
 		Website: "https://docs.ollama.com/cloud", KeysURL: "https://ollama.com/settings/keys"},

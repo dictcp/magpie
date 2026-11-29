@@ -250,7 +250,7 @@ func prevRoute(p provider.Provider) string {
 var prevKeptBy = prevKeeps
 
 func prevKeeps(p provider.Provider) bool {
-	if p.Account != nil || p.PluginProvider() != "" {
+	if p.ResponsesStateless() || p.Account != nil || p.PluginProvider() != "" {
 		return false
 	}
 	return prevVendorKeeps(p) || prevRelay(p) && !prevDeltaLapsed(prevRoute(p))
@@ -448,6 +448,12 @@ func previousResponse(w http.ResponseWriter, r *http.Request, from provider.Prot
 			}
 		}
 	}
+	if ask.id != "" {
+		// Keep parsed id metadata even when input is absent or isn't an
+		// item list. A stateless Responses destination must refuse an
+		// unknown id rather than forwarding it without a readable delta.
+		r = r.WithContext(context.WithValue(r.Context(), prevAskKey{}, ask))
+	}
 	input, fresh := prevInput(q["input"])
 	if fresh == nil {
 		// an input magpie can't read as items: left as it came
@@ -463,9 +469,6 @@ func previousResponse(w http.ResponseWriter, r *http.Request, from provider.Prot
 			}
 		}
 		ask.total, ask.fresh = len(input), len(fresh)
-	}
-	if ask.id != "" {
-		r = r.WithContext(context.WithValue(r.Context(), prevAskKey{}, ask))
 	}
 	var store bool
 	if json.Unmarshal(q["store"], &store) == nil && !store && !keepsTurnFor(r) {
